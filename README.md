@@ -1,10 +1,12 @@
-# Recipe Journal
+[![Recipe Journal — your personal digital cooking journal. View Application.](docs/images/readme-header.png)](https://kitchen-recipe-journal.netlify.app)
 
-A mobile-first Progressive Web Application (PWA)
-for recording recipes, tracking cooking history,
-and improving recipes over time.
+![Application workflow: Categories → Recipes → History → Entry. Hosting and deployment: Visual Studio → Netlify → iPhone.](docs/images/readme-workflow.png)
 
-[View Application](https://kitchen-recipe-journal.netlify.app)
+## Documentation
+
+[![Version 1 — Technical Documentation (PDF): application design, architecture, database, hosting, deployment, and testing.](docs/images/readme-technical.png)](docs/RecipeJournal_Version1_Technical_Documentation.pdf)
+
+[![Version 2 — User Guide (PDF): step-by-step instructions for using Recipe Journal.](docs/images/readme-user-guide.png)](docs/RecipeJournal_Version2_User_Guide.pdf)
 
 ## Project Background
 
@@ -25,17 +27,6 @@ their previous results.
 - Copy a previous entry without losing its history
 - Store recipes locally using IndexedDB
 - PWA support for mobile installation
-
-## Documentation
-
-| Document | Description |
-|---|---|
-| [Version 1 - Technical Documentation (PDF)](docs/RecipeJournal_Version1_Technical_Documentation.pdf) | Application design, architecture, database, hosting, deployment, and testing |
-| [Version 2 - User Guide (PDF)](docs/RecipeJournal_Version2_User_Guide.pdf) | Step-by-step instructions for using Recipe Journal |
-
-## Application Workflow
-
-Categories → Recipes → History → Entry
 
 ## Design Inspiration
 
