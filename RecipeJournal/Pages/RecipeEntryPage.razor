@@ -1,0 +1,348 @@
+﻿@page "/entry/{RecipeId:guid}/new"
+@page "/entry/{RecipeId:guid}/{EntryId:guid}"
+@page "/entry/{RecipeId:guid}/copy/{CopyEntryId:guid}"
+
+@using RecipeJournal.Models
+@using RecipeJournal.Services
+@using Microsoft.JSInterop
+
+@inject RecipeService RecipeService
+@inject RecipeEntryService RecipeEntryService
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Recipe Entry</PageTitle>
+
+<a class="back-link"
+   href="@($"history/{RecipeId}")">
+    ‹ History
+</a>
+
+@if (isLoading)
+{
+    <p>Loading...</p>
+}
+else if (entry == null || recipe == null)
+{
+    <h1>Entry Not Found</h1>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="error-message">
+            @errorMessage
+        </div>
+    }
+}
+else
+{
+    <header class="page-header">
+
+        <h1>
+            @(IsEditing ? "Recipe Entry" : "New Recipe Entry")
+        </h1>
+
+        <div class="page-subtitle">
+            @recipe.Name
+        </div>
+
+    </header>
+
+    @if (copiedFromDate.HasValue)
+    {
+        <div class="copy-notice">
+            ⧉ Copied from
+            @copiedFromDate.Value.ToString("MMMM dd, yyyy")
+        </div>
+    }
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="error-message" role="alert">
+            @errorMessage
+        </div>
+    }
+
+    <form class="entry-form"
+          @onsubmit="SaveEntryAsync"
+          @onsubmit:preventDefault>
+
+        <label for="entry-title">Title</label>
+
+        <input id="entry-title"
+               class="form-input"
+               placeholder="e.g. Thin Hawaiian Pizza"
+               @bind="entry.Title"
+               @bind:event="oninput" />
+
+        <label for="entry-date">Date</label>
+
+        <input id="entry-date"
+               type="date"
+               class="form-input"
+               @bind="entry.Date" />
+
+        <label for="ingredients">Ingredients</label>
+
+        <textarea id="ingredients"
+                  class="form-input"
+                  rows="6"
+                  placeholder="List your ingredients..."
+                  @bind="entry.Ingredients"
+                  @bind:event="oninput">
+        </textarea>
+
+        <label for="instructions">Instructions</label>
+
+        <textarea id="instructions"
+                  class="form-input"
+                  rows="6"
+                  placeholder="Write your cooking steps..."
+                  @bind="entry.Instructions"
+                  @bind:event="oninput">
+        </textarea>
+
+        <label for="notes">Notes & Feelings</label>
+
+        <textarea id="notes"
+                  class="form-input"
+                  rows="4"
+                  placeholder="How did it turn out?"
+                  @bind="entry.Notes"
+                  @bind:event="oninput">
+        </textarea>
+
+        <label>Rating (optional)</label>
+
+        <div class="rating-buttons">
+
+            @for (int i = 1; i <= 5; i++)
+            {
+                int value = i;
+
+                <button type="button"
+                        class="star-button"
+                        aria-label="@($"Rate {value} out of 5")"
+                        @onclick="() => SetRating(value)">
+
+                    @((entry.Rating ?? 0) >= value ? "★" : "☆")
+
+                </button>
+            }
+
+        </div>
+
+        @if (entry.Rating.HasValue)
+        {
+            <button type="button"
+                    class="text-button clear-rating"
+                    @onclick="ClearRating">
+                Clear Rating
+            </button>
+        }
+
+        <button type="submit"
+                class="primary-button"
+                disabled="@isBusy">
+
+            @(isBusy ? "Saving..." : "Save Entry")
+
+        </button>
+
+    </form>
+
+    @if (IsEditing)
+    {
+        <button type="button"
+                class="delete-button"
+                disabled="@isBusy"
+                @onclick="DeleteEntryAsync">
+
+            Delete Entry
+
+        </button>
+    }
+}
+
+@code {
+
+    [Parameter]
+    public Guid RecipeId { get; set; }
+
+    [Parameter]
+    public Guid? EntryId { get; set; }
+
+    [Parameter]
+    public Guid? CopyEntryId { get; set; }
+
+    private Recipe? recipe;
+
+    private RecipeEntry? entry;
+
+    private DateOnly? copiedFromDate;
+
+    private string errorMessage = string.Empty;
+
+    private bool isLoading = true;
+
+    private bool isBusy;
+
+    private bool IsEditing => EntryId.HasValue;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+
+        errorMessage = string.Empty;
+
+        copiedFromDate = null;
+
+        entry = null;
+
+        recipe = null;
+
+        try
+        {
+            recipe = await RecipeService
+                .GetByIdAsync(RecipeId);
+
+            if (recipe == null)
+            {
+                errorMessage = "Recipe not found.";
+                return;
+            }
+
+            // COPY MODE
+            if (CopyEntryId.HasValue)
+            {
+                var source = await RecipeEntryService
+                    .GetByIdAsync(CopyEntryId.Value);
+
+                if (source == null ||
+                    source.RecipeId != RecipeId)
+                {
+                    errorMessage = "Original entry not found.";
+                    return;
+                }
+
+                copiedFromDate = source.Date;
+
+                entry = RecipeEntryService.CopyEntry(source);
+            }
+
+            // EDIT MODE
+            else if (EntryId.HasValue)
+            {
+                var existing = await RecipeEntryService
+                    .GetByIdAsync(EntryId.Value);
+
+                if (existing == null ||
+                    existing.RecipeId != RecipeId)
+                {
+                    errorMessage = "Entry not found.";
+                    return;
+                }
+
+                entry = existing;
+            }
+
+            // NEW ENTRY MODE
+            else
+            {
+                entry = new RecipeEntry
+                {
+                    RecipeId = RecipeId,
+
+                    Date = DateOnly.FromDateTime(DateTime.Now)
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void SetRating(int rating)
+    {
+        if (entry != null)
+        {
+            entry.Rating = rating;
+        }
+    }
+
+    private void ClearRating()
+    {
+        if (entry != null)
+        {
+            entry.Rating = null;
+        }
+    }
+
+    private async Task SaveEntryAsync()
+    {
+        if (entry == null || isBusy)
+            return;
+
+        isBusy = true;
+
+        errorMessage = string.Empty;
+
+        try
+        {
+            if (IsEditing)
+            {
+                await RecipeEntryService.UpdateAsync(entry);
+            }
+            else
+            {
+                await RecipeEntryService.AddAsync(entry);
+            }
+
+            Navigation.NavigateTo($"history/{RecipeId}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+
+    private async Task DeleteEntryAsync()
+    {
+        if (entry == null || !IsEditing || isBusy)
+            return;
+
+        errorMessage = string.Empty;
+
+        try
+        {
+            bool confirmed = await JS.InvokeAsync<bool>(
+                "confirm",
+                $"Delete '{entry.Title}'?");
+
+            if (!confirmed)
+                return;
+
+            isBusy = true;
+
+            await RecipeEntryService.DeleteAsync(entry.Id);
+
+            Navigation.NavigateTo($"history/{RecipeId}");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isBusy = false;
+        }
+    }
+}

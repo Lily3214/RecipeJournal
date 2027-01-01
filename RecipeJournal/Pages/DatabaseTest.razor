@@ -1,0 +1,41 @@
+﻿@page "/database-test"
+@using RecipeJournal.Models
+@using RecipeJournal.Interfaces
+@inject ICategoryRepository Repository
+
+<h3>Database Test</h3>
+
+<button @onclick="TestDatabase">
+    Test IndexedDB
+</button>
+
+<p>@message</p>
+
+@code {
+    private string message = string.Empty;
+
+    private async Task TestDatabase()
+    {
+        var category = new Category
+        {
+            Name = "Test Category"
+        };
+
+        try
+        {
+            await Repository.AddAsync(category);
+
+            var result = await Repository.GetByIdAsync(category.Id);
+
+            message = result != null
+                ? $"Success! Retrieved: {result.Name}"
+                : "Test failed.";
+
+            await Repository.DeleteAsync(category.Id);
+        }
+        catch (Exception ex)
+        {
+            message = $"Error: {ex.Message}";
+        }
+    }
+}

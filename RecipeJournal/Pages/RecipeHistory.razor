@@ -1,0 +1,192 @@
+﻿@page "/history/{RecipeId:guid}"
+
+@using RecipeJournal.Models
+@using RecipeJournal.Services
+
+@inject CategoryService CategoryService
+@inject RecipeService RecipeService
+@inject RecipeEntryService RecipeEntryService
+
+<PageTitle>@(recipe?.Name ?? "Recipe History")</PageTitle>
+
+@if (isLoading)
+{
+    <p>Loading...</p>
+}
+else if (recipe == null)
+{
+    <a class="back-link" href="categories">
+        ‹ Categories
+    </a>
+
+    <h1>Recipe Not Found</h1>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="error-message">
+            @errorMessage
+        </div>
+    }
+}
+else
+{
+    <a class="back-link"
+       href="@($"recipes/{recipe.CategoryId}")">
+
+        ‹ @(category?.Name ?? "Recipes")
+
+    </a>
+
+    <header class="page-header">
+
+        <h1>@recipe.Name</h1>
+
+        <div class="page-subtitle">
+            @entries.Count cooking entries
+        </div>
+
+    </header>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="error-message" role="alert">
+            @errorMessage
+        </div>
+    }
+    else if (entries.Count == 0)
+    {
+        <div class="empty-state">
+            No cooking entries yet.
+            Add your first entry!
+        </div>
+    }
+    else
+    {
+        <div class="card-list">
+
+            @foreach (var entry in entries)
+            {
+                <div class="recipe-card" @key="entry.Id">
+
+                    <a class="history-link"
+                       href="@($"entry/{RecipeId}/{entry.Id}")">
+
+                        <div class="history-card-header">
+
+                            <span class="entry-date">
+                                @entry.Date.ToString("MMMM dd, yyyy")
+                            </span>
+
+                            <span class="card-arrow">›</span>
+
+                        </div>
+
+                        <div class="card-title">
+                            @entry.Title
+                        </div>
+
+                        @if (entry.Rating.HasValue)
+                        {
+                            <div class="entry-rating">
+                                @GetStars(entry.Rating.Value)
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(entry.Notes))
+                        {
+                            <div class="entry-notes">
+                                @entry.Notes
+                            </div>
+                        }
+
+                    </a>
+
+                    <div class="card-actions">
+
+                        <a class="copy-link"
+                           href="@($"entry/{RecipeId}/copy/{entry.Id}")">
+
+                            ⧉ Copy Entry
+
+                        </a>
+
+                    </div>
+
+                </div>
+            }
+
+        </div>
+    }
+
+    <a class="primary-button primary-link"
+       href="@($"entry/{RecipeId}/new")">
+
+        + New Entry
+
+    </a>
+}
+
+@code {
+
+    [Parameter]
+    public Guid RecipeId { get; set; }
+
+    private Recipe? recipe;
+
+    private Category? category;
+
+    private List<RecipeEntry> entries = new();
+
+    private string errorMessage = string.Empty;
+
+    private bool isLoading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+
+        errorMessage = string.Empty;
+
+        recipe = null;
+
+        category = null;
+
+        entries = new();
+
+        try
+        {
+            recipe = await RecipeService
+                .GetByIdAsync(RecipeId);
+
+            if (recipe == null)
+                return;
+
+            category = await CategoryService
+                .GetByIdAsync(recipe.CategoryId);
+
+            await LoadEntriesAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadEntriesAsync()
+    {
+        entries = await RecipeEntryService
+            .GetByRecipeIdAsync(RecipeId);
+    }
+
+    private string GetStars(int rating)
+    {
+        rating = Math.Clamp(rating, 0, 5);
+
+        return new string('★', rating)
+             + new string('☆', 5 - rating);
+    }
+}

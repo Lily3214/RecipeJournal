@@ -1,0 +1,276 @@
+﻿@page "/"
+@page "/categories"
+
+@using RecipeJournal.Models
+@using RecipeJournal.Services
+@using Microsoft.JSInterop
+
+@inject CategoryService CategoryService
+@inject RecipeService RecipeService
+@inject IJSRuntime JS
+
+<PageTitle>My Recipe Journal</PageTitle>
+
+<header class="app-header">
+    <h1>My Recipe Journal</h1>
+</header>
+
+<div class="section-header">
+    <h2>Categories</h2>
+
+    <button class="text-button"
+            @onclick="ToggleManage">
+        @(isManaging ? "Done" : "Manage")
+    </button>
+</div>
+
+@if (!string.IsNullOrEmpty(errorMessage))
+{
+    <div class="error-message" role="alert">
+        @errorMessage
+    </div>
+}
+
+@if (showForm)
+{
+    <form class="form-panel"
+          @onsubmit="SaveCategoryAsync"
+          @onsubmit:preventDefault>
+
+        <label>Category Name</label>
+
+        <input class="form-input"
+               placeholder="e.g. Pizza"
+               @bind="categoryName"
+               @bind:event="oninput" />
+
+        <div class="form-actions">
+
+            <button type="button"
+                    class="secondary-button"
+                    @onclick="CancelForm">
+                Cancel
+            </button>
+
+            <button type="submit"
+                    class="primary-button"
+                    disabled="@isSaving">
+                Save
+            </button>
+
+        </div>
+
+    </form>
+}
+
+@if (isLoading)
+{
+    <p>Loading...</p>
+}
+else if (categories.Count == 0)
+{
+    <div class="empty-state">
+        No categories yet. Add your first category!
+    </div>
+}
+else
+{
+    <div class="card-list">
+
+        @foreach (var category in categories)
+        {
+            <div class="recipe-card" @key="category.Id">
+
+                <a class="card-link"
+                   href="@($"recipes/{category.Id}")">
+
+                    <div>
+                        <div class="card-title">
+                            @category.Name
+                        </div>
+
+                        <div class="card-subtitle">
+                            @GetRecipeCount(category.Id) recipes
+                        </div>
+                    </div>
+
+                    <span class="card-arrow">›</span>
+
+                </a>
+
+                @if (isManaging)
+                {
+                    <div class="card-actions">
+
+                        <button class="text-button"
+                                @onclick="() => StartEdit(category)">
+                            Edit
+                        </button>
+
+                        <button class="text-button"
+                                @onclick="() => DeleteCategoryAsync(category)">
+                            Delete
+                        </button>
+
+                    </div>
+                }
+
+            </div>
+        }
+
+    </div>
+}
+
+@if (!showForm)
+{
+    <button class="primary-button"
+            @onclick="StartAdd">
+        + Add Category
+    </button>
+}
+
+@code {
+    private List<Category> categories = new();
+
+    private Dictionary<Guid, int> recipeCounts = new();
+
+    private string categoryName = string.Empty;
+    private string errorMessage = string.Empty;
+
+    private Guid? editingId;
+
+    private bool showForm;
+    private bool isManaging;
+    private bool isSaving;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await LoadCategoriesAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadCategoriesAsync()
+    {
+        categories = await CategoryService.GetAllAsync();
+
+        var recipes = await RecipeService.GetAllAsync();
+
+        recipeCounts = recipes
+            .GroupBy(r => r.CategoryId)
+            .ToDictionary(g => g.Key, g => g.Count());
+    }
+
+    private int GetRecipeCount(Guid categoryId)
+    {
+        return recipeCounts.TryGetValue(categoryId, out int count)
+            ? count
+            : 0;
+    }
+
+    private void ToggleManage()
+    {
+        isManaging = !isManaging;
+    }
+
+    private void StartAdd()
+    {
+        editingId = null;
+        categoryName = string.Empty;
+        errorMessage = string.Empty;
+        showForm = true;
+    }
+
+    private void StartEdit(Category category)
+    {
+        editingId = category.Id;
+        categoryName = category.Name;
+        errorMessage = string.Empty;
+        showForm = true;
+    }
+
+    private void CancelForm()
+    {
+        showForm = false;
+        editingId = null;
+        categoryName = string.Empty;
+        errorMessage = string.Empty;
+    }
+
+    private async Task SaveCategoryAsync()
+    {
+        if (isSaving)
+            return;
+
+        isSaving = true;
+        errorMessage = string.Empty;
+
+        try
+        {
+            if (editingId.HasValue)
+            {
+                var category = new Category
+                {
+                    Id = editingId.Value,
+                    Name = categoryName
+                };
+
+                await CategoryService.UpdateAsync(category);
+            }
+            else
+            {
+                var category = new Category
+                {
+                    Name = categoryName
+                };
+
+                await CategoryService.AddAsync(category);
+            }
+
+            CancelForm();
+
+            await LoadCategoriesAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task DeleteCategoryAsync(Category category)
+    {
+        errorMessage = string.Empty;
+
+        try
+        {
+            bool confirmed = await JS.InvokeAsync<bool>(
+                "confirm",
+                $"Delete '{category.Name}'?");
+
+            if (!confirmed)
+                return;
+
+            await CategoryService.DeleteAsync(category.Id);
+
+            await LoadCategoriesAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+}

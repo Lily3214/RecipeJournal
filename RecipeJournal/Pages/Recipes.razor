@@ -1,0 +1,345 @@
+﻿@page "/recipes/{CategoryId:guid}"
+
+@using RecipeJournal.Models
+@using RecipeJournal.Services
+@using Microsoft.JSInterop
+
+@inject CategoryService CategoryService
+@inject RecipeService RecipeService
+@inject RecipeEntryService RecipeEntryService
+@inject IJSRuntime JS
+
+<PageTitle>@(category?.Name ?? "Recipes")</PageTitle>
+
+<a class="back-link" href="categories">
+    ‹ Categories
+</a>
+
+@if (isLoading)
+{
+    <p>Loading...</p>
+}
+else if (category == null)
+{
+    <h1>Category Not Found</h1>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="error-message">@errorMessage</div>
+    }
+}
+else
+{
+    <header class="page-header">
+        <h1>@category.Name</h1>
+    </header>
+
+    <div class="section-header">
+        <h2>Recipes</h2>
+
+        <button class="text-button"
+                @onclick="ToggleManage">
+            @(isManaging ? "Done" : "Manage")
+        </button>
+    </div>
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <div class="error-message" role="alert">
+            @errorMessage
+        </div>
+    }
+
+    @if (showForm)
+    {
+        <form class="form-panel"
+              @onsubmit="SaveRecipeAsync"
+              @onsubmit:preventDefault>
+
+            <label>Recipe Name</label>
+
+            <input class="form-input"
+                   placeholder="e.g. Hawaiian Pizza"
+                   @bind="recipeName"
+                   @bind:event="oninput" />
+
+            <div class="form-actions">
+
+                <button type="button"
+                        class="secondary-button"
+                        @onclick="CancelForm">
+                    Cancel
+                </button>
+
+                <button type="submit"
+                        class="primary-button"
+                        disabled="@isSaving">
+                    Save
+                </button>
+
+            </div>
+        </form>
+    }
+
+    @if (recipes.Count == 0)
+    {
+        <div class="empty-state">
+            No recipes yet. Add your first recipe!
+        </div>
+    }
+    else
+    {
+        <div class="card-list">
+
+            @foreach (var recipe in recipes)
+            {
+                <div class="recipe-card" @key="recipe.Id">
+
+                    <a class="card-link"
+                       href="@($"history/{recipe.Id}")">
+
+                        <div>
+                            <div class="card-title">
+                                @recipe.Name
+                            </div>
+
+                            <div class="card-subtitle">
+                                @GetEntryCount(recipe.Id) entries
+                            </div>
+
+                            @if (GetLastCooked(recipe.Id)
+                                is DateOnly lastDate)
+                            {
+                                <div class="card-subtitle">
+                                    Last cooked:
+                                    @lastDate.ToString("MMM dd, yyyy")
+                                </div>
+                            }
+                        </div>
+
+                        <span class="card-arrow">›</span>
+
+                    </a>
+
+                    @if (isManaging)
+                    {
+                        <div class="card-actions">
+
+                            <button class="text-button"
+                                    @onclick="() => StartEdit(recipe)">
+                                Edit
+                            </button>
+
+                            <button class="text-button"
+                                    @onclick="() => DeleteRecipeAsync(recipe)">
+                                Delete
+                            </button>
+
+                        </div>
+                    }
+
+                </div>
+            }
+
+        </div>
+    }
+
+    @if (!showForm)
+    {
+        <button class="primary-button"
+                @onclick="StartAdd">
+            + Add Recipe
+        </button>
+    }
+}
+
+@code {
+
+    [Parameter]
+    public Guid CategoryId { get; set; }
+
+    private Category? category;
+
+    private List<Recipe> recipes = new();
+
+    private Dictionary<Guid, int> entryCounts = new();
+
+    private Dictionary<Guid, DateOnly> lastCookedDates = new();
+
+    private string recipeName = string.Empty;
+
+    private string errorMessage = string.Empty;
+
+    private Guid? editingId;
+
+    private bool showForm;
+
+    private bool isManaging;
+
+    private bool isSaving;
+
+    private bool isLoading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+
+        CancelForm();
+
+        isManaging = false;
+
+        category = null;
+
+        try
+        {
+            category = await CategoryService
+                .GetByIdAsync(CategoryId);
+
+            if (category != null)
+            {
+                await LoadRecipesAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task LoadRecipesAsync()
+    {
+        recipes = await RecipeService
+            .GetByCategoryIdAsync(CategoryId);
+
+        var entries = await RecipeEntryService.GetAllAsync();
+
+        entryCounts = entries
+            .GroupBy(e => e.RecipeId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Count());
+
+        lastCookedDates = entries
+            .GroupBy(e => e.RecipeId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Max(e => e.Date));
+    }
+
+    private int GetEntryCount(Guid recipeId)
+    {
+        return entryCounts.TryGetValue(recipeId, out int count)
+            ? count
+            : 0;
+    }
+
+    private DateOnly? GetLastCooked(Guid recipeId)
+    {
+        return lastCookedDates.TryGetValue(
+            recipeId, out DateOnly date)
+                ? date
+                : null;
+    }
+
+    private void ToggleManage()
+    {
+        isManaging = !isManaging;
+    }
+
+    private void StartAdd()
+    {
+        editingId = null;
+        recipeName = string.Empty;
+        errorMessage = string.Empty;
+        showForm = true;
+    }
+
+    private void StartEdit(Recipe recipe)
+    {
+        editingId = recipe.Id;
+        recipeName = recipe.Name;
+        errorMessage = string.Empty;
+        showForm = true;
+    }
+
+    private void CancelForm()
+    {
+        showForm = false;
+        editingId = null;
+        recipeName = string.Empty;
+        errorMessage = string.Empty;
+    }
+
+    private async Task SaveRecipeAsync()
+    {
+        if (isSaving)
+            return;
+
+        isSaving = true;
+        errorMessage = string.Empty;
+
+        try
+        {
+            if (editingId.HasValue)
+            {
+                var recipe = new Recipe
+                {
+                    Id = editingId.Value,
+                    CategoryId = CategoryId,
+                    Name = recipeName
+                };
+
+                await RecipeService.UpdateAsync(recipe);
+            }
+            else
+            {
+                var recipe = new Recipe
+                {
+                    CategoryId = CategoryId,
+                    Name = recipeName
+                };
+
+                await RecipeService.AddAsync(recipe);
+            }
+
+            CancelForm();
+
+            await LoadRecipesAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task DeleteRecipeAsync(Recipe recipe)
+    {
+        errorMessage = string.Empty;
+
+        try
+        {
+            bool confirmed = await JS.InvokeAsync<bool>(
+                "confirm",
+                $"Delete '{recipe.Name}'?");
+
+            if (!confirmed)
+                return;
+
+            await RecipeService.DeleteAsync(recipe.Id);
+
+            await LoadRecipesAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+}
