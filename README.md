@@ -26,6 +26,13 @@ their previous results.
 - Store recipes locally using IndexedDB
 - PWA support for mobile installation
 
+## Documentation
+
+| Document | Description |
+|---|---|
+| [Version 1 - Technical Documentation (PDF)](docs/RecipeJournal_Version1_Technical_Documentation.pdf) | Application design, architecture, database, hosting, deployment, and testing |
+| [Version 2 - User Guide (PDF)](docs/RecipeJournal_Version2_User_Guide.pdf) | Step-by-step instructions for using Recipe Journal |
+
 ## Application Workflow
 
 Categories → Recipes → History → Entry
